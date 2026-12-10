@@ -352,7 +352,8 @@ const player = {
   invuln: 0,
   angle: 0,
   shield: 0,
-  buffRapid: 0
+  buffRapid: 0,
+  weapon: 'blaster'
 };
 
 /* ---------- entités ---------- */
@@ -548,6 +549,7 @@ function refreshHud() {
     const bits = [];
     if (player.shield > 0) bits.push('\u25C8 ' + player.shield);
     if (player.buffRapid > 0) bits.push('\u00BB ' + Math.ceil(player.buffRapid) + 's');
+    bits.push(WEAPON_NAMES[player.weapon] || 'Blaster');
     if (bits.length) { txt.textContent = bits.join('  '); chip.style.display = ''; }
     else { chip.style.display = 'none'; }
   }
@@ -562,7 +564,12 @@ function banner(text) {
 }
 
 /* ---------- améliorations ---------- */
+const WEAPON_NAMES = { blaster: 'Blaster', spread: 'Éclats', homing: 'Missiles' };
+
 const UPGRADES = [
+  { id: 'w-spread', ico: '\u25E2', name: 'Canon à éclats', desc: 'Arme : 5 projectiles en cône large, dégâts par tir réduits.', apply: function () { player.weapon = 'spread'; } },
+  { id: 'w-homing', ico: '\u27A4', name: 'Missiles guidés', desc: 'Arme : projectiles lents qui poursuivent leur cible.', apply: function () { player.weapon = 'homing'; } },
+  { id: 'w-blaster', ico: '\u2726', name: 'Blaster d\'élite', desc: 'Arme : tir direct, cadence et dégâts renforcés.', apply: function () { player.weapon = 'blaster'; player.dmg *= 1.12; } },
   { id: 'dmg', ico: '&#128165;', name: 'Charge lourde', desc: 'D&eacute;g&acirc;ts +35%', apply: function () { player.dmg *= 1.35; } },
   { id: 'rate', ico: '&#9889;', name: 'Cadence', desc: 'Tir 18% plus rapide', apply: function () { player.fireInterval = Math.max(0.1, player.fireInterval * 0.82); } },
   { id: 'multi', ico: '&#10022;', name: 'Triple tir', desc: 'Un projectile suppl&eacute;mentaire', apply: function () { player.shots += 1; } },
@@ -627,7 +634,7 @@ function resetGame() {
   player.fireInterval = 0.34; player.fireCd = 0;
   player.dmg = 12; player.shots = 1; player.pierce = 0; player.bulletSpeed = 34;
   player.magnet = 3.2; player.dashCd = 0; player.dashTime = 0; player.invuln = 0; player.dashMax = 2.4;
-  player.shield = 0; player.buffRapid = 0;
+  player.shield = 0; player.buffRapid = 0; player.weapon = 'blaster';
 
   state.wave = 0; state.score = 0; state.xp = 0; state.xpNext = 5; state.level = 1;
   state.spawnQueue = 0; state.spawnTimer = 0; state.betweenWaves = 1.2; state.bossAlive = false;
@@ -731,14 +738,33 @@ function update(dt) {
   if (target && player.fireCd <= 0) {
     player.fireCd = player.fireInterval * (player.buffRapid > 0 ? 0.55 : 1);
     const base = Math.atan2(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
-    const spread = 0.11;
-    for (let s = 0; s < player.shots; s++) {
-      const off = (s - (player.shots - 1) / 2) * spread;
-      const dir = new THREE.Vector3(Math.sin(base + off), 0, Math.cos(base + off));
+
+    if (player.weapon === 'spread') {
+      const pellets = 3 + player.shots;
+      const spread = 0.34;
+      for (let s = 0; s < pellets; s++) {
+        const off = (s - (pellets - 1) / 2) * spread;
+        const dir = new THREE.Vector3(Math.sin(base + off), 0, Math.cos(base + off));
+        const from = player.pos.clone().add(dir.clone().multiplyScalar(0.9));
+        fireBullet(from, dir, player.dmg * 0.5, player.pierce, player.bulletSpeed * 0.9, false);
+      }
+      beep(660, 0.06, 0.026, 'square');
+    } else if (player.weapon === 'homing') {
+      const dir = new THREE.Vector3(Math.sin(base), 0, Math.cos(base));
       const from = player.pos.clone().add(dir.clone().multiplyScalar(0.9));
-      fireBullet(from, dir, player.dmg, player.pierce, player.bulletSpeed, false);
+      const b = fireBullet(from, dir, player.dmg * 1.7, 0, player.bulletSpeed * 0.62, false);
+      if (b) { b.homing = true; b.mesh.material = new THREE.MeshBasicMaterial({ color: 0xa6ff4d }); }
+      beep(420, 0.09, 0.03, 'sawtooth', 700);
+    } else {
+      const spread = 0.11;
+      for (let s = 0; s < player.shots; s++) {
+        const off = (s - (player.shots - 1) / 2) * spread;
+        const dir = new THREE.Vector3(Math.sin(base + off), 0, Math.cos(base + off));
+        const from = player.pos.clone().add(dir.clone().multiplyScalar(0.9));
+        fireBullet(from, dir, player.dmg, player.pierce, player.bulletSpeed, false);
+      }
+      beep(880, 0.05, 0.022, 'square');
     }
-    beep(880, 0.05, 0.022, 'square');
   }
 
   // ennemis
@@ -815,6 +841,17 @@ function update(dt) {
   // balles joueur
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i];
+    if (b.homing && enemies.length) {
+      let tgt = null, bd = 1e9;
+      for (let k = 0; k < enemies.length; k++) {
+        const d2 = enemies[k].pos.distanceTo(b.pos);
+        if (d2 < bd) { bd = d2; tgt = enemies[k]; }
+      }
+      if (tgt) {
+        const want = tgt.pos.clone().sub(b.pos).normalize().multiplyScalar(b.vel.length());
+        b.vel.lerp(want, Math.min(1, 5 * dt));
+      }
+    }
     b.pos.addScaledVector(b.vel, dt);
     b.mesh.position.copy(b.pos);
     b.life -= dt;
