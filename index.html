@@ -267,15 +267,15 @@ scene.add(ring2);
         const r = rMin + Math.random() * (rMax - rMin);
         const target = sMin + Math.random() * (sMax - sMin);
         o.scale.setScalar(target / hh);
-        o.position.set(Math.cos(a) * r, -0.3, Math.sin(a) * r);
+        o.position.set(Math.cos(a) * r, -0.8, Math.sin(a) * r);
         o.rotation.y = Math.random() * Math.PI * 2;
         o.traverse(function (m) { if (m.isMesh) m.frustumCulled = true; });
         scene.add(o);
       }
     });
   }
-  place('assets/rock.glb', 18, ARENA + 3, ARENA + 15, 2, 5.5);
-  place('assets/stalactite.glb', 14, ARENA + 4, ARENA + 17, 5, 11);
+  place('assets/rock.glb', 14, ARENA + 5, ARENA + 20, 1.1, 2.4);
+  place('assets/stalactite.glb', 10, ARENA + 6, ARENA + 22, 2.6, 5.2);
 })();
 
 // poussière / étoiles autour
@@ -456,7 +456,7 @@ function enemyMesh(type, scale) {
 /* ---------- modèles 3D des créatures (CC0 Gobkit) ---------- */
 const MODELS = {};
 const MODEL_FILES = { chaser: 'assets/minion_a.glb', shooter: 'assets/minion_b.glb', brute: 'assets/minion_c.glb', boss: 'assets/minion_c.glb' };
-const MODEL_HEIGHT = { chaser: 1.65, shooter: 1.8, brute: 2.9, boss: 4.8 };
+const MODEL_HEIGHT = { chaser: 2.0, shooter: 2.1, brute: 3.4, boss: 5.6 };
 const enemyLoader = new GLTFLoader();
 Object.keys(MODEL_FILES).forEach(function (type) {
   enemyLoader.load(MODEL_FILES[type], function (gltf) {
