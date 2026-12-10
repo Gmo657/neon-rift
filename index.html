@@ -183,6 +183,27 @@ scene.add(core);
 
 /* ---------- arène ---------- */
 const ARENA = 22;
+let shake = 0;
+
+const BIOMES = [
+  { name: 'SECTEUR 1', fog: 0x05040f, floor: 0x4664b8, emis: 0x1b2a63, ring: 0x28f0c8, ring2: 0x7c5cff, core: 0x28f0c8, rim: 0xff3d81 },
+  { name: 'SECTEUR 2', fog: 0x0b0414, floor: 0x8a3fb0, emis: 0x3a1055, ring: 0xff5cc8, ring2: 0xffb03d, core: 0xff5cc8, rim: 0x28a0ff },
+  { name: 'SECTEUR 3', fog: 0x03100c, floor: 0x2f9e7a, emis: 0x0d3a2c, ring: 0xa6ff4d, ring2: 0x28f0c8, core: 0xa6ff4d, rim: 0xff3d81 }
+];
+let biomeIndex = 0;
+
+function applyBiome(i) {
+  biomeIndex = ((i % BIOMES.length) + BIOMES.length) % BIOMES.length;
+  const b = BIOMES[biomeIndex];
+  scene.background.setHex(b.fog);
+  scene.fog.color.setHex(b.fog);
+  floor.material.color.setHex(b.floor);
+  floor.material.emissive.setHex(b.emis);
+  ring.material.color.setHex(b.ring);
+  ring2.material.color.setHex(b.ring2);
+  core.color.setHex(b.core);
+  rim.color.setHex(b.rim);
+}
 
 const gridCanvas = document.createElement('canvas');
 gridCanvas.width = gridCanvas.height = 512;
@@ -646,6 +667,8 @@ function resetGame() {
   enemies.length = 0; bullets.length = 0; eBullets.length = 0; orbs.length = 0; pickups.length = 0; parts.length = 0;
 
   state.combo = 0; state.comboTimer = 0; state.kills = 0; state.startedAt = Date.now();
+  shake = 0;
+  applyBiome(0);
 
   player.pos.set(0, 1, 0);
   player.vel.set(0, 0, 0);
@@ -667,7 +690,12 @@ function startWave() {
   state.wave += 1;
   const comp = waveComposition(state.wave);
   comp.forEach(function (t) { spawnEnemy(t); });
-  banner(state.wave % 5 === 0 ? 'BOSS' : 'VAGUE ' + state.wave);
+  if (state.wave > 1 && (state.wave - 1) % 5 === 0) {
+    applyBiome((state.wave - 1) / 5);
+    banner(BIOMES[biomeIndex].name);
+  } else {
+    banner(state.wave % 5 === 0 ? 'BOSS' : 'VAGUE ' + state.wave);
+  }
   beep(state.wave % 5 === 0 ? 160 : 520, 0.25, 0.05, 'sawtooth', state.wave % 5 === 0 ? 90 : 700);
   refreshHud();
 }
@@ -684,6 +712,7 @@ function damagePlayer(amount) {
   }
   player.hp -= amount;
   player.invuln = 0.55;
+  shake = Math.min(1.0, shake + 0.45);
   spawnParts(player.pos, new THREE.Color(1, 0.2, 0.35), 14, 7, 0.6);
   beep(220, 0.18, 0.06, 'square', 120);
   if (player.hp <= 0) {
@@ -858,7 +887,7 @@ function update(dt) {
           state.comboTimer = 3;
           const baseScore = e.type === 'boss' ? 500 : (e.type === 'brute' ? 40 : (e.type === 'bomber' ? 30 : 20));
           state.score += Math.round(baseScore * (1 + Math.min(state.combo, 25) * 0.08));
-          if (e.type === 'boss') { state.bossAlive = false; banner('BOSS VAINCU'); }
+          if (e.type === 'boss') { state.bossAlive = false; shake = 1.0; banner('BOSS VAINCU'); }
           scene.remove(e.mesh);
           enemies.splice(i, 1);
           beep(e.type === 'boss' ? 90 : 320, e.type === 'boss' ? 0.5 : 0.12, 0.05, 'sawtooth', 60);
@@ -993,6 +1022,15 @@ function frame(ts) {
   camera.position.z += (player.pos.z * 0.45 + 17 - camera.position.z) * Math.min(1, dt * 3);
   camera.position.y += (26 - camera.position.y) * Math.min(1, dt * 3);
   camera.lookAt(target);
+
+  if (shake > 0.002) {
+    camera.position.x += (Math.random() - 0.5) * shake * 0.85;
+    camera.position.y += (Math.random() - 0.5) * shake * 0.5;
+    camera.position.z += (Math.random() - 0.5) * shake * 0.85;
+    shake = Math.max(0, shake - dt * 2.6);
+  } else {
+    shake = 0;
+  }
 
   if (bannerTimer > 0) {
     bannerTimer -= dt;
