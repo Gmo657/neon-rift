@@ -90,6 +90,7 @@
       <span class="chip">Score <b id="score">0</b></span>
     </div>
     <div class="stats">
+      <span class="chip" id="buffChip" style="display:none"><b id="buffText"></b></span>
       <span class="chip">Niv. <b id="level">1</b></span>
       <span class="chip">Record <b id="best">0</b></span>
     </div>
@@ -349,7 +350,9 @@ const player = {
   magnet: 3.2,
   dashCd: 0, dashTime: 0,
   invuln: 0,
-  angle: 0
+  angle: 0,
+  shield: 0,
+  buffRapid: 0
 };
 
 /* ---------- entités ---------- */
@@ -379,6 +382,9 @@ function enemyMesh(type, scale) {
   } else if (type === 'boss') {
     geo = new THREE.IcosahedronGeometry(2.3, 1);
     color = 0xb14dff; emissive = 0x7a00ff;
+  } else if (type === 'bomber') {
+    geo = new THREE.SphereGeometry(0.72, 12, 10);
+    color = 0xffb03d; emissive = 0xff6a00;
   } else {
     geo = new THREE.TetrahedronGeometry(0.75, 0);
     color = 0xff5470; emissive = 0xff003c;
@@ -425,6 +431,11 @@ function spawnEnemy(type) {
     e.radius = 0.9;
     e.dmg = 6 + w * 0.6;
     e.atkCd = 1.2 + Math.random();
+  } else if (type === 'bomber') {
+    e.hp = e.maxHp = 22 + w * 5;
+    e.speed = 4.4 + w * 0.2;
+    e.radius = 0.85;
+    e.dmg = 10 + w;
   } else if (type === 'boss') {
     e.hp = e.maxHp = 520 + w * 160;
     e.speed = 1.7 + w * 0.04;
@@ -445,6 +456,7 @@ function waveComposition(w) {
     let t = 'chaser';
     if (w >= 2 && Math.random() < 0.28) t = 'shooter';
     if (w >= 3 && Math.random() < 0.22) t = 'brute';
+    if (w >= 4 && Math.random() < 0.16) t = 'bomber';
     list.push(t);
   }
   if (w % 5 === 0) list.unshift('boss');
@@ -483,6 +495,37 @@ function dropOrb(pos, value) {
   orbs.push({ mesh: m, pos: pos.clone(), value: value || 1, life: 18 });
 }
 
+/* ---------- bonus au sol ---------- */
+const pickups = [];
+const PICKUPS = {
+  heal:   { color: 0x5dffa0, size: 0.42 },
+  rapid:  { color: 0xffd166, size: 0.38 },
+  shield: { color: 0x6cc4ff, size: 0.40 }
+};
+
+function spawnPickup(pos, type) {
+  const def = PICKUPS[type];
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(
+    new THREE.OctahedronGeometry(def.size, 0),
+    new THREE.MeshStandardMaterial({ color: def.color, emissive: def.color, emissiveIntensity: 1.1, metalness: 0.4, roughness: 0.2 })
+  );
+  g.add(core);
+  const halo = glowSprite(def.color, 2.4, 0.5);
+  g.add(halo);
+  g.position.copy(pos);
+  g.position.y = 1;
+  scene.add(g);
+  pickups.push({ mesh: g, pos: g.position.clone(), type: type, life: 14 });
+}
+
+function rollPickup(pos) {
+  const r = Math.random();
+  if (r < 0.10) spawnPickup(pos, 'heal');
+  else if (r < 0.18) spawnPickup(pos, 'rapid');
+  else if (r < 0.24) spawnPickup(pos, 'shield');
+}
+
 /* ---------- HUD ---------- */
 const hpFill = document.getElementById('hpFill');
 const xpFill = document.getElementById('xpFill');
@@ -498,6 +541,16 @@ function refreshHud() {
   waveEl.textContent = String(state.wave);
   scoreEl.textContent = String(state.score);
   levelEl.textContent = String(state.level);
+
+  const chip = document.getElementById('buffChip');
+  const txt = document.getElementById('buffText');
+  if (chip && txt) {
+    const bits = [];
+    if (player.shield > 0) bits.push('\u25C8 ' + player.shield);
+    if (player.buffRapid > 0) bits.push('\u00BB ' + Math.ceil(player.buffRapid) + 's');
+    if (bits.length) { txt.textContent = bits.join('  '); chip.style.display = ''; }
+    else { chip.style.display = 'none'; }
+  }
 }
 
 const bannerEl = document.getElementById('banner');
@@ -564,7 +617,8 @@ function resetGame() {
   bullets.forEach(function (b) { scene.remove(b.mesh); });
   eBullets.forEach(function (b) { scene.remove(b.mesh); });
   orbs.forEach(function (o) { scene.remove(o.mesh); });
-  enemies.length = 0; bullets.length = 0; eBullets.length = 0; orbs.length = 0; parts.length = 0;
+  pickups.forEach(function (u) { scene.remove(u.mesh); });
+  enemies.length = 0; bullets.length = 0; eBullets.length = 0; orbs.length = 0; pickups.length = 0; parts.length = 0;
 
   player.pos.set(0, 1, 0);
   player.vel.set(0, 0, 0);
@@ -573,6 +627,7 @@ function resetGame() {
   player.fireInterval = 0.34; player.fireCd = 0;
   player.dmg = 12; player.shots = 1; player.pierce = 0; player.bulletSpeed = 34;
   player.magnet = 3.2; player.dashCd = 0; player.dashTime = 0; player.invuln = 0; player.dashMax = 2.4;
+  player.shield = 0; player.buffRapid = 0;
 
   state.wave = 0; state.score = 0; state.xp = 0; state.xpNext = 5; state.level = 1;
   state.spawnQueue = 0; state.spawnTimer = 0; state.betweenWaves = 1.2; state.bossAlive = false;
@@ -592,6 +647,14 @@ function startWave() {
 
 function damagePlayer(amount) {
   if (player.invuln > 0 || state.over) return;
+  if (player.shield > 0) {
+    player.shield -= 1;
+    player.invuln = 0.7;
+    spawnParts(player.pos, new THREE.Color(0.45, 0.78, 1), 18, 6, 0.6);
+    beep(340, 0.2, 0.05, 'sine', 760);
+    refreshHud();
+    return;
+  }
   player.hp -= amount;
   player.invuln = 0.55;
   spawnParts(player.pos, new THREE.Color(1, 0.2, 0.35), 14, 7, 0.6);
@@ -646,6 +709,7 @@ function update(dt) {
 
   player.dashCd = Math.max(0, player.dashCd - dt);
   player.invuln = Math.max(0, player.invuln - dt);
+  player.buffRapid = Math.max(0, player.buffRapid - dt);
 
   // ciblage + tir
   let target = null, bestD = 1e9;
@@ -665,7 +729,7 @@ function update(dt) {
 
   player.fireCd -= dt;
   if (target && player.fireCd <= 0) {
-    player.fireCd = player.fireInterval;
+    player.fireCd = player.fireInterval * (player.buffRapid > 0 ? 0.55 : 1);
     const base = Math.atan2(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
     const spread = 0.11;
     for (let s = 0; s < player.shots; s++) {
@@ -728,6 +792,12 @@ function update(dt) {
         spawnParts(bu.pos, new THREE.Color(0.6, 1, 0.95), 5, 4, 0.4);
         if (bu.pierce > 0) { bu.pierce -= 1; } else { scene.remove(bu.mesh); bullets.splice(b, 1); }
         if (e.hp <= 0) {
+          if (e.type === 'bomber') {
+            spawnParts(e.pos, new THREE.Color(1, 0.65, 0.15), 26, 9, 0.7);
+            if (e.pos.distanceTo(player.pos) < 4.5) damagePlayer(14 + state.wave);
+            beep(180, 0.25, 0.05, 'square', 80);
+          }
+          rollPickup(e.pos);
           spawnParts(e.pos, new THREE.Color(1, 0.4, 0.5), e.type === 'boss' ? 46 : 16, e.type === 'boss' ? 11 : 7, e.type === 'boss' ? 1.2 : 0.6);
           dropOrb(e.pos, e.type === 'boss' ? 8 : (e.type === 'brute' ? 3 : 1));
           state.score += e.type === 'boss' ? 500 : (e.type === 'brute' ? 40 : 20);
@@ -785,6 +855,37 @@ function update(dt) {
       continue;
     }
     if (o.life <= 0) { scene.remove(o.mesh); orbs.splice(i, 1); }
+  }
+
+  // bonus au sol
+  for (let i = pickups.length - 1; i >= 0; i--) {
+    const pu = pickups[i];
+    pu.life -= dt;
+    pu.mesh.rotation.y += dt * 2.6;
+    pu.mesh.rotation.x += dt * 1.1;
+    pu.pos.y = 1 + Math.sin(performance.now() / 320 + i) * 0.22;
+    pu.mesh.position.copy(pu.pos);
+
+    const dd = pu.pos.distanceTo(player.pos);
+    if (dd < 1.5) {
+      if (pu.type === 'heal') {
+        player.hp = Math.min(player.maxHp, player.hp + 35);
+        banner('SOIN +35');
+      } else if (pu.type === 'rapid') {
+        player.buffRapid = 8;
+        banner('CADENCE');
+      } else {
+        player.shield += 1;
+        banner('BOUCLIER');
+      }
+      spawnParts(pu.pos, new THREE.Color(0.6, 1, 0.85), 14, 5, 0.5);
+      beep(760, 0.12, 0.045, 'sine', 1100);
+      scene.remove(pu.mesh);
+      pickups.splice(i, 1);
+      refreshHud();
+      continue;
+    }
+    if (pu.life <= 0) { scene.remove(pu.mesh); pickups.splice(i, 1); }
   }
 
   // vagues
