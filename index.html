@@ -88,6 +88,7 @@
     <div class="stats">
       <span class="chip">Vague <b id="wave">1</b></span>
       <span class="chip">Score <b id="score">0</b></span>
+      <span class="chip" id="comboChip" style="display:none;color:#ffd166">S&eacute;rie <b id="comboVal">x1</b></span>
     </div>
     <div class="stats">
       <span class="chip" id="buffChip" style="display:none"><b id="buffText"></b></span>
@@ -118,6 +119,8 @@
     <span>Score <b id="finalScore">0</b></span>
     <span>Vague <b id="finalWave">1</b></span>
     <span>Niveau <b id="finalLevel">1</b></span>
+    <span>Éliminés <b id="finalKills">0</b></span>
+    <span>Temps <b id="finalTime">0:00</b></span>
   </div>
   <button class="btn" id="againBtn">Rejouer</button>
 </div>
@@ -126,6 +129,10 @@
   <h2>Pause</h2>
   <p>La faille attend.</p>
   <button class="btn" id="resumeBtn">Reprendre</button>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+    <button class="btn ghost" id="soundBtn" style="font-size:13px;padding:10px 16px">Son : activé</button>
+    <button class="btn ghost" id="restartBtn" style="font-size:13px;padding:10px 16px">Recommencer</button>
+  </div>
 </div>
 
 <button id="pauseBtn" aria-label="Pause" style="position:fixed;right:14px;top:74px;z-index:7;display:none;
@@ -265,6 +272,7 @@ function glowSprite(color, size, opacity) {
 /* ---------- audio ---------- */
 let actx = null;
 function beep(freq, dur, vol, type, slide) {
+  if (state.muted) return;
   try {
     if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state === 'suspended') actx.resume();
@@ -365,7 +373,8 @@ const orbs = [];
 const state = {
   running: false, paused: false, over: false,
   wave: 0, score: 0, xp: 0, xpNext: 5, level: 1,
-  spawnQueue: 0, spawnTimer: 0, betweenWaves: 0, bossAlive: false
+  spawnQueue: 0, spawnTimer: 0, betweenWaves: 0, bossAlive: false,
+  combo: 0, comboTimer: 0, kills: 0, startedAt: 0, muted: false
 };
 
 function bestScore() { return parseInt(localStorage.getItem('neonRift.best') || '0', 10); }
@@ -541,6 +550,15 @@ function refreshHud() {
   xpFill.style.width = Math.min(100, (state.xp / state.xpNext) * 100) + '%';
   waveEl.textContent = String(state.wave);
   scoreEl.textContent = String(state.score);
+
+  const cChip = document.getElementById('comboChip');
+  const cVal = document.getElementById('comboVal');
+  if (cChip && cVal) {
+    if (state.combo >= 3) {
+      cChip.style.display = '';
+      cVal.textContent = 'x' + (1 + Math.min(state.combo, 25) * 0.08).toFixed(1) + ' \u00B7 ' + state.combo;
+    } else { cChip.style.display = 'none'; }
+  }
   levelEl.textContent = String(state.level);
 
   const chip = document.getElementById('buffChip');
@@ -627,6 +645,8 @@ function resetGame() {
   pickups.forEach(function (u) { scene.remove(u.mesh); });
   enemies.length = 0; bullets.length = 0; eBullets.length = 0; orbs.length = 0; pickups.length = 0; parts.length = 0;
 
+  state.combo = 0; state.comboTimer = 0; state.kills = 0; state.startedAt = Date.now();
+
   player.pos.set(0, 1, 0);
   player.vel.set(0, 0, 0);
   player.hp = player.maxHp = 100;
@@ -681,6 +701,9 @@ function gameOver() {
   document.getElementById('finalScore').textContent = String(state.score);
   document.getElementById('finalWave').textContent = String(state.wave);
   document.getElementById('finalLevel').textContent = String(state.level);
+  document.getElementById('finalKills').textContent = String(state.kills);
+  const secs = Math.max(0, Math.round((Date.now() - state.startedAt) / 1000));
+  document.getElementById('finalTime').textContent = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
   document.getElementById('overScreen').classList.remove('hidden');
   spawnParts(player.pos, new THREE.Color(1, 0.3, 0.4), 40, 10, 1.2);
   beep(140, 0.6, 0.07, 'sawtooth', 60);
@@ -717,6 +740,10 @@ function update(dt) {
   player.dashCd = Math.max(0, player.dashCd - dt);
   player.invuln = Math.max(0, player.invuln - dt);
   player.buffRapid = Math.max(0, player.buffRapid - dt);
+  if (state.comboTimer > 0) {
+    state.comboTimer -= dt;
+    if (state.comboTimer <= 0) state.combo = 0;
+  }
 
   // ciblage + tir
   let target = null, bestD = 1e9;
@@ -826,7 +853,11 @@ function update(dt) {
           rollPickup(e.pos);
           spawnParts(e.pos, new THREE.Color(1, 0.4, 0.5), e.type === 'boss' ? 46 : 16, e.type === 'boss' ? 11 : 7, e.type === 'boss' ? 1.2 : 0.6);
           dropOrb(e.pos, e.type === 'boss' ? 8 : (e.type === 'brute' ? 3 : 1));
-          state.score += e.type === 'boss' ? 500 : (e.type === 'brute' ? 40 : 20);
+          state.kills += 1;
+          state.combo += 1;
+          state.comboTimer = 3;
+          const baseScore = e.type === 'boss' ? 500 : (e.type === 'brute' ? 40 : (e.type === 'bomber' ? 30 : 20));
+          state.score += Math.round(baseScore * (1 + Math.min(state.combo, 25) * 0.08));
           if (e.type === 'boss') { state.bossAlive = false; banner('BOSS VAINCU'); }
           scene.remove(e.mesh);
           enemies.splice(i, 1);
@@ -1067,6 +1098,20 @@ document.getElementById('againBtn').addEventListener('click', function () {
 });
 
 document.getElementById('resumeBtn').addEventListener('click', togglePause);
+
+document.getElementById('soundBtn').addEventListener('click', function () {
+  state.muted = !state.muted;
+  this.textContent = 'Son : ' + (state.muted ? 'coup\u00e9' : 'activ\u00e9');
+});
+
+document.getElementById('restartBtn').addEventListener('click', function () {
+  document.getElementById('pauseScreen').classList.add('hidden');
+  state.paused = false;
+  resetGame();
+  state.running = true;
+  state.betweenWaves = 0;
+  startWave();
+});
 document.getElementById('pauseBtn').addEventListener('click', togglePause);
 if (document.body.classList.contains('touch')) {
   document.getElementById('pauseBtn').style.display = 'block';
