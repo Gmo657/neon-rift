@@ -813,7 +813,11 @@ function frame(ts) {
   lastTs = ts;
   if (dt > 0.05) dt = 0.05;
 
-  update(dt);
+  try { update(dt); } catch (err) {
+    var b = document.getElementById('banner');
+    if (b) { b.textContent = 'ERR ' + err.message; b.classList.add('show'); b.style.opacity = 1; }
+    state.running = false;
+  }
 
   const target = new THREE.Vector3(player.pos.x * 0.55, 0, player.pos.z * 0.55);
   camera.position.x += (player.pos.x * 0.45 - camera.position.x) * Math.min(1, dt * 3);
@@ -912,14 +916,16 @@ document.getElementById('startBtn').addEventListener('click', function () {
   document.getElementById('startScreen').classList.add('hidden');
   resetGame();
   state.running = true;
-  banner('VAGUE 1');
+  state.betweenWaves = 0;
+  startWave();
   beep(520, 0.2, 0.05, 'triangle', 780);
 });
 document.getElementById('againBtn').addEventListener('click', function () {
   document.getElementById('overScreen').classList.add('hidden');
   resetGame();
   state.running = true;
-  banner('VAGUE 1');
+  state.betweenWaves = 0;
+  startWave();
 });
 
 document.getElementById('resumeBtn').addEventListener('click', togglePause);
