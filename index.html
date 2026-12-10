@@ -135,6 +135,13 @@
 <div id="dash">&#9889;</div>
 <div class="hint">ZQSD &middot; ESPACE = DASH &middot; P = PAUSE</div>
 
+<script>
+/* __errtrap : diagnostic temporaire */
+window.addEventListener('error', function (ev) {
+  var b = document.getElementById('banner');
+  if (b) { b.textContent = 'ERR ' + ev.message; b.classList.add('show'); b.style.opacity = 1; }
+});
+</script>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
