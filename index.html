@@ -94,6 +94,7 @@
       <span class="chip" id="buffChip" style="display:none"><b id="buffText"></b></span>
       <span class="chip">Niv. <b id="level">1</b></span>
       <span class="chip">Record <b id="best">0</b></span>
+      <span class="chip" id="mChip">3D <b id="mVal">0</b></span>
     </div>
   </div>
 </div>
@@ -460,14 +461,16 @@ const MODEL_HEIGHT = { chaser: 1.65, shooter: 1.8, brute: 2.9, boss: 4.8 };
 const enemyLoader = new GLTFLoader();
 Object.keys(MODEL_FILES).forEach(function (type) {
   enemyLoader.load(MODEL_FILES[type], function (gltf) {
-    const box = new THREE.Box3().setFromObject(gltf.scene);
-    MODELS[type] = {
-      scene: gltf.scene,
-      clips: gltf.animations || [],
-      height: Math.max(0.01, box.max.y - box.min.y),
-      bottom: box.min.y
-    };
-  });
+    try {
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      MODELS[type] = {
+        scene: gltf.scene,
+        clips: gltf.animations || [],
+        height: Math.max(0.01, box.max.y - box.min.y),
+        bottom: box.min.y
+      };
+    } catch (err) { console.log('modele', type, err); }
+  }, undefined, function (err) { console.log('chargement', type, err); });
 });
 
 function enemyModel(type) {
@@ -653,6 +656,7 @@ function refreshHud() {
     } else { cChip.style.display = 'none'; }
   }
   levelEl.textContent = String(state.level);
+  const mv = document.getElementById('mVal'); if (mv) mv.textContent = String(Object.keys(MODELS).length);
 
   const chip = document.getElementById('buffChip');
   const txt = document.getElementById('buffText');
