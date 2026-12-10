@@ -486,6 +486,17 @@ function enemyModel(type) {
   return { root: root, mixer: mixer };
 }
 
+function upgradeEnemyToModel(e) {
+  if (e.isModel) return;
+  const mod = enemyModel(e.type);
+  if (!mod) return;
+  e.mesh.remove(e.body);
+  e.mesh.add(mod.root);
+  e.body = mod.root;
+  e.mixer = mod.mixer;
+  e.isModel = true;
+}
+
 function spawnEnemy(type) {
   const angle = Math.random() * Math.PI * 2;
   const r = ARENA - 2.5;
@@ -920,6 +931,7 @@ function update(dt) {
     }
 
     e.phase += dt;
+    if (!e.isModel) upgradeEnemyToModel(e);
     e.mesh.position.set(e.pos.x, 1 + Math.sin(e.phase * 2.4) * 0.12, e.pos.z);
     if (e.isModel) {
       e.mesh.rotation.y = Math.atan2(dx, dz);
