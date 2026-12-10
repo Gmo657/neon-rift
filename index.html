@@ -391,9 +391,35 @@ const hull = new THREE.Mesh(
 );
 hull.rotation.x = Math.PI / 2;
 playerGroup.add(hull);
-const playerHalo = glowSprite(0x28f0c8, 3.4, 0.55);
+const playerHalo = glowSprite(0x28f0c8, 2.6, 0.5);
+playerHalo.position.y = 1;
 playerGroup.add(playerHalo);
 scene.add(playerGroup);
+
+/* héros 3D du joueur */
+let heroMixer = null;
+let heroActions = {};
+let heroCurrent = null;
+const heroLoader = new GLTFLoader();
+heroLoader.load('assets/hero.glb', function (gltf) {
+  try {
+    const box = new THREE.Box3().setFromObject(gltf.scene);
+    const hh = Math.max(0.01, box.max.y - box.min.y);
+    const s = 2.0 / hh;
+    const model = gltf.scene;
+    model.scale.setScalar(s);
+    model.position.y = -box.min.y * s;
+    model.traverse(function (o) { if (o.isMesh) { o.frustumCulled = false; } });
+    playerGroup.add(model);
+    hull.visible = false;
+    heroMixer = new THREE.AnimationMixer(model);
+    (gltf.animations || []).forEach(function (c) {
+      heroActions[c.name.toLowerCase()] = heroMixer.clipAction(c);
+    });
+    const idle = heroActions.idle || Object.values(heroActions)[0];
+    if (idle) { idle.play(); heroCurrent = idle; }
+  } catch (e) { console.log('héros', e); }
+});
 
 const player = {
   pos: new THREE.Vector3(0, 1, 0),
@@ -1078,7 +1104,18 @@ function update(dt) {
 
   // invulnérabilité clignotante
   playerGroup.visible = player.invuln > 0 ? (Math.floor(performance.now() / 90) % 2 === 0) : true;
-  playerGroup.position.set(player.pos.x, 1 + Math.sin(performance.now() / 300) * 0.08, player.pos.z);
+  playerGroup.position.set(player.pos.x, 0.08 + Math.sin(performance.now() / 300) * 0.05, player.pos.z);
+
+  if (heroMixer) {
+    heroMixer.update(dt);
+    const moving = Math.hypot(player.vel.x, player.vel.z) > 1.2;
+    const want = moving ? (heroActions.run || heroActions.walk || heroCurrent) : (heroActions.idle || heroCurrent);
+    if (want && want !== heroCurrent) {
+      if (heroCurrent) heroCurrent.fadeOut(0.18);
+      want.reset().fadeIn(0.18).play();
+      heroCurrent = want;
+    }
+  }
   playerHalo.material.opacity = 0.4 + Math.sin(performance.now() / 260) * 0.15;
 
   updateParts(dt);
