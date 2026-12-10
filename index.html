@@ -94,7 +94,6 @@
       <span class="chip" id="buffChip" style="display:none"><b id="buffText"></b></span>
       <span class="chip">Niv. <b id="level">1</b></span>
       <span class="chip">Record <b id="best">0</b></span>
-      <span class="chip" id="mChip">3D <b id="mVal">0</b></span>
     </div>
   </div>
 </div>
@@ -656,7 +655,6 @@ function refreshHud() {
     } else { cChip.style.display = 'none'; }
   }
   levelEl.textContent = String(state.level);
-  const mv = document.getElementById('mVal'); if (mv) mv.textContent = String(Object.keys(MODELS).length);
 
   const chip = document.getElementById('buffChip');
   const txt = document.getElementById('buffText');
