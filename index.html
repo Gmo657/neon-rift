@@ -405,7 +405,7 @@ heroLoader.load('assets/hero.glb', function (gltf) {
   try {
     const box = new THREE.Box3().setFromObject(gltf.scene);
     const hh = Math.max(0.01, box.max.y - box.min.y);
-    const s = 2.0 / hh;
+    const s = 2.45 / hh;
     const model = gltf.scene;
     model.scale.setScalar(s);
     model.position.y = -box.min.y * s;
@@ -1104,7 +1104,7 @@ function update(dt) {
 
   // invulnérabilité clignotante
   playerGroup.visible = player.invuln > 0 ? (Math.floor(performance.now() / 90) % 2 === 0) : true;
-  playerGroup.position.set(player.pos.x, 0.08 + Math.sin(performance.now() / 300) * 0.05, player.pos.z);
+  playerGroup.position.set(player.pos.x, 0.02 + Math.sin(performance.now() / 300) * 0.05, player.pos.z);
 
   if (heroMixer) {
     heroMixer.update(dt);
