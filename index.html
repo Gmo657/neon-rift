@@ -151,10 +151,12 @@ window.addEventListener('error', function (ev) {
 });
 </script>
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
 </script>
 <script type="module">
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
@@ -251,6 +253,30 @@ const ring2 = new THREE.Mesh(
 ring2.rotation.x = Math.PI / 2;
 ring2.position.y = 0.03;
 scene.add(ring2);
+
+/* ---------- décor 3D (modèles CC0) ---------- */
+(function () {
+  const dl = new GLTFLoader();
+  function place(url, count, rMin, rMax, sMin, sMax) {
+    dl.load(url, function (gltf) {
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const hh = Math.max(0.01, box.max.y - box.min.y);
+      for (let i = 0; i < count; i++) {
+        const o = skeletonClone(gltf.scene);
+        const a = (i / count) * Math.PI * 2 + Math.random() * 0.6;
+        const r = rMin + Math.random() * (rMax - rMin);
+        const target = sMin + Math.random() * (sMax - sMin);
+        o.scale.setScalar(target / hh);
+        o.position.set(Math.cos(a) * r, -0.3, Math.sin(a) * r);
+        o.rotation.y = Math.random() * Math.PI * 2;
+        o.traverse(function (m) { if (m.isMesh) m.frustumCulled = true; });
+        scene.add(o);
+      }
+    });
+  }
+  place('assets/rock.glb', 18, ARENA + 3, ARENA + 15, 2, 5.5);
+  place('assets/stalactite.glb', 14, ARENA + 4, ARENA + 17, 5, 11);
+})();
 
 // poussière / étoiles autour
 (function () {
@@ -427,13 +453,47 @@ function enemyMesh(type, scale) {
   return m;
 }
 
+/* ---------- modèles 3D des créatures (CC0 Gobkit) ---------- */
+const MODELS = {};
+const MODEL_FILES = { chaser: 'assets/minion_a.glb', shooter: 'assets/minion_b.glb', brute: 'assets/minion_c.glb', boss: 'assets/minion_c.glb' };
+const MODEL_HEIGHT = { chaser: 1.65, shooter: 1.8, brute: 2.9, boss: 4.8 };
+const enemyLoader = new GLTFLoader();
+Object.keys(MODEL_FILES).forEach(function (type) {
+  enemyLoader.load(MODEL_FILES[type], function (gltf) {
+    const box = new THREE.Box3().setFromObject(gltf.scene);
+    MODELS[type] = {
+      scene: gltf.scene,
+      clips: gltf.animations || [],
+      height: Math.max(0.01, box.max.y - box.min.y),
+      bottom: box.min.y
+    };
+  });
+});
+
+function enemyModel(type) {
+  const m = MODELS[type];
+  if (!m) return null;
+  const root = skeletonClone(m.scene);
+  const s = (MODEL_HEIGHT[type] || 1.8) / m.height;
+  root.scale.setScalar(s);
+  root.position.y = -m.bottom * s;
+  let mixer = null;
+  if (m.clips.length) {
+    mixer = new THREE.AnimationMixer(root);
+    const idle = m.clips.find(function (c) { return /idle/i.test(c.name); }) || m.clips[0];
+    if (idle) mixer.clipAction(idle).play();
+  }
+  return { root: root, mixer: mixer };
+}
+
 function spawnEnemy(type) {
   const angle = Math.random() * Math.PI * 2;
   const r = ARENA - 2.5;
   const pos = new THREE.Vector3(Math.cos(angle) * r, 1, Math.sin(angle) * r);
 
   const g = new THREE.Group();
-  const mesh = enemyMesh(type, 1);
+  const mod = enemyModel(type);
+  const mesh = mod ? mod.root : enemyMesh(type, 1);
   g.add(mesh);
   const halo = glowSprite(type === 'boss' ? 0xb14dff : 0xff3d81, type === 'boss' ? 9 : 2.6, 0.45);
   g.add(halo);
@@ -447,7 +507,8 @@ function spawnEnemy(type) {
     hp: 20 + w * 7, maxHp: 20 + w * 7,
     speed: 3.4 + w * 0.16,
     radius: 0.8, dmg: 8 + w,
-    atkCd: 0, phase: Math.random() * 6.28
+    atkCd: 0, phase: Math.random() * 6.28,
+    isModel: !!mod, mixer: mod ? mod.mixer : null
   };
 
   if (type === 'brute') {
@@ -860,8 +921,13 @@ function update(dt) {
 
     e.phase += dt;
     e.mesh.position.set(e.pos.x, 1 + Math.sin(e.phase * 2.4) * 0.12, e.pos.z);
-    e.body.rotation.y += dt * 1.4;
-    e.body.rotation.x += dt * 0.7;
+    if (e.isModel) {
+      e.mesh.rotation.y = Math.atan2(dx, dz);
+      if (e.mixer) e.mixer.update(dt);
+    } else {
+      e.body.rotation.y += dt * 1.4;
+      e.body.rotation.x += dt * 0.7;
+    }
 
     // contact
     if (d < e.radius + 0.7) damagePlayer(e.dmg);
